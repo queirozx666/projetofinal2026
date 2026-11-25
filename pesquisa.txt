@@ -1,0 +1,41 @@
+preciso fazer o botão de editar uma informação do banco de dados, funcionar
+
+Preparando a leitura do arquivo zip enviado.
+
+Vou começar olhando o conteúdo do projeto.
+
+O botão Editar agora está implementado, mas não consegui testar com o banco: a sintaxe dos dois arquivos passou na verificação, só isso. Substitua o server.js e o app.js na pasta do projeto pelos arquivos que enviei e reinicie com npm start.
+
+server.js: no lugar do comentário “edita uma categoria”, criei a rota POST /api/editarCategorias, no mesmo padrão da de excluir. Ela recebe id_categoria e descricao, valida os dois e executa o UPDATE. Se o ID não existir, devolve 404.
+
+app.js: criei a função salvarEdicao(), que o botão Salvar já chamava mas que não existia. Ela envia a nova descrição para a rota, mostra a mensagem de sucesso ou erro e recarrega a lista.
+
+Corrigi também alguns erros pequenos que encontrei no caminho:
+
+O item mostrava #Brinquedos em vez de #1, porque usava categoria.descricao onde devia usar categoria.id_categoria.
+error.menssage e erro.mensagem estavam escritos errado (o certo é message).
+O servidor responde { erro: ... }, mas o front lia .error.
+O input.focus() rodava antes de o input estar na página. Agora o campo já abre com o cursor.
+
+Dois alertas fora do que você pediu:
+
+O .env.example contém a senha real do Neon. Se você já mandou esse zip para alguém ou subiu para o GitHub, troque a senha no painel do Neon. No .env.example deixe só um valor de exemplo, como postgresql://usuario:senha@host/db.
+O Quantum_db.sql não bate com o código: ele cria a tabela categoria com a coluna descricao_categoria, mas o código usa categorias e descricao. Usei os nomes do código, já que o cadastro e a exclusão funcionam com eles. Só confira se o banco do Neon está assim.
+Server
+Código
+·JS
+App
+Código
+·JS
+
+Erro de conexão: Unexpected token 'P', "Página não"... is not valid JSON
+
+Esse erro quer dizer que o servidor respondeu “Página não encontrada” (o 404 do final do server.js). Ou seja, o servidor que está rodando ainda não conhece a rota /api/editarCategorias. O código da rota está correto, então o problema é qual versão do server.js está rodando. As causas mais prováveis:
+
+O servidor não foi reiniciado. O Node não recarrega sozinho. No terminal, pare com Ctrl+C e rode npm start de novo.
+O server.js foi trocado na pasta errada. Dentro do seu zip existe uma pasta projeto final/projeto final/ com uma cópia antiga de tudo. Confirme que você substituiu os arquivos da pasta de fora e que o npm start está sendo executado nela.
+Só o app.js foi trocado. O server.js também precisa ser substituído, porque a rota nova está nele.
+
+Para conferir, abra o server.js que está rodando e procure por editarCategorias. Se não aparecer, é a versão antiga.
+
+Se depois de reiniciar o erro continuar, me diga o que aparece no terminal quando você clica em Salvar. O script_db_quantum.js imprime a query a cada requisição, então dá para ver se o UPDATE chegou ao servidor.
