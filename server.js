@@ -22,48 +22,32 @@ function responderJSON(res, status, dados) {
 
 function lerCorpo(req) {
     return new Promise((resolve, reject) => {
-        if (req.body && typeof req.body === 'object') {
-            return resolve(req.body)
-        }
-        if (typeof req.body === 'string') {
-            try { return resolve(JSON.parse(req.body || '{}')) }
-            catch (erro) { return reject(erro) }
-        }
-
         let corpo = ''
-        req.on('data', pedaco => { corpo += pedaco })
+        req.on('data', pedaco => corpo += pedaco)
         req.on('end', () => {
             try { resolve(JSON.parse(corpo || '{}')) }
             catch (erro) { reject(erro) }
         })
-        req.on('error', reject)
     })
 }
 
-function servirArquivo(res, rota) {
-    const caminhoArquivo = path.join(__dirname, rota.arquivo)
-    fs.readFile(caminhoArquivo, (err, conteudo) => {
-        if (err) {
-            res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' })
-            return res.end('Erro ao carregar arquivo')
-        }
-        res.writeHead(200, { 'Content-Type': rota.tipo })
-        res.end(conteudo)
-    })
-}
-
-async function tratarRequisicao(req, res) {
-    const urlLimpa = new URL(req.url, `http://${req.headers.host || 'localhost'}`).pathname
-
+const servidor = http.createServer(async (req, res) => {
     // GET /api/categorias -> lista as categorias
-    if (urlLimpa === '/api/categorias' && req.method === 'GET') {
+    if (req.url === '/api/categorias' && req.method === 'GET') {
+        try{
         const linhas = await executarQueryNeon('SELECT * FROM categorias ORDER BY id_categoria')
+    console.log("linhas ",linhas)
         if (linhas === null) return responderJSON(res, 500, { erro: 'Falha ao consultar o banco' })
         return responderJSON(res, 200, linhas)
+        }
+        catch(error)
+        {
+            console.log(error)
+        }
     }
 
     // POST /api/categorias -> cadastra uma categoria nova
-    if (urlLimpa === '/api/categorias' && req.method === 'POST') {
+    if (req.url === '/api/categorias' && req.method === 'POST') {
         let corpo
         try { corpo = await lerCorpo(req) }
         catch { return responderJSON(res, 400, { erro: 'JSON inválido' }) }
@@ -79,60 +63,43 @@ async function tratarRequisicao(req, res) {
         return responderJSON(res, 201, linhas[0])
     }
 
-    // POST /api/editarCategorias -> altera a descrição de uma categoria existente
-    if (urlLimpa === '/api/editarCategorias' && req.method === 'POST') {
-        let corpo
-        try { corpo = await lerCorpo(req) }
-        catch { return responderJSON(res, 400, { erro: 'JSON inválido' }) }
+    // edita uma categoria  4 minutos valendo nota 3 pontos
+        // exclui uma categoria quem é a entidade forte categoria ou produto ?
+    if (req.url === '/api/excluirCategorias' && req.method==='POST')
+    {
+        let corpo 
+        try{corpo = await lerCorpo(req)}
+        catch{return responderJSON(res,400,{erro:'ID null'})}
 
-        const id = corpo.id_categoria
-        const descricao = (corpo.descricao || '').trim()
-        if (!id) return responderJSON(res, 400, { erro: 'Informe o ID' })
-        if (!descricao) return responderJSON(res, 400, { erro: 'Informe a descrição' })
-
+        const conteudo =(corpo.id_categoria || '') //trim só funciona para strings 
+        if(!conteudo) return responderJSON(res,400,{erro:'Informe o ID'})
         const linhas = await executarQueryNeon(
-            'UPDATE categorias SET descricao = $1 WHERE id_categoria = $2 RETURNING *',
-            [descricao, id]
-        )
-        if (linhas === null) return responderJSON(res, 500, { erro: 'Falha ao atualizar no banco' })
-        if (linhas.length === 0) return responderJSON(res, 404, { erro: 'Categoria não encontrada' })
-        return responderJSON(res, 200, linhas[0])
-    }
-
-    // POST /api/excluirCategorias -> exclui uma categoria pelo ID
-    if (urlLimpa === '/api/excluirCategorias' && req.method === 'POST') {
-        let corpo
-        try { corpo = await lerCorpo(req) }
-        catch { return responderJSON(res, 400, { erro: 'JSON inválido' }) }
-
-        const id = corpo.id_categoria
-        if (!id) return responderJSON(res, 400, { erro: 'Informe o ID' })
-
-        const linhas = await executarQueryNeon(
-            'DELETE FROM categorias WHERE id_categoria = $1 RETURNING *',
-            [id]
-        )
+            'DELETE FROM categorias WHERE id_categoria = $1 RETURNING *', [conteudo])// nome de variavel errada
+       
         if (linhas === null) return responderJSON(res, 500, { erro: 'Falha ao deletar no banco' })
-        if (linhas.length === 0) return responderJSON(res, 404, { erro: 'Categoria não encontrada' })
-        return responderJSON(res, 200, linhas[0])
-    }
+        return responderJSON(res, 201, linhas[0])
 
-    // Arquivos estáticos da página
-    const rota = arquivos[urlLimpa]
+    }
+    // Arquivos da página
+    const rota = arquivos[req.url]
     if (rota) {
-        return servirArquivo(res, rota)
+        res.writeHead(200, { 'Content-Type': rota.tipo })
+        return fs.createReadStream(path.join(__dirname, rota.arquivo)).pipe(res)
     }
 
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
     res.end('Página não encontrada')
-}
+})
 
-const servidor = http.createServer(tratarRequisicao)
 
-if (require.main === module) {
+// Só inicia a porta se NÃO estiver rodando na Vercel (ambiente local)
+if (!process.env.VERCEL) {
     servidor.listen(PORTA, () => {
         console.log(`Loja do Zé rodando em http://localhost:${PORTA}`)
     })
 }
 
-module.exports = tratarRequisicao
+// Exporta o manipulador de requisições para a Vercel
+module.exports = (req, res) => {
+    servidor.emit('request', req, res)
+}

@@ -10,17 +10,24 @@ const mensagem = document.getElementById('mensagem')
 let categorias = []
 let idEmEdicao = null
 
+async function salvarEdicao(id) 
+{
+    
+}
+
+
 async function carregarCategorias() {
+    console.log("Bruno")
     lista.innerHTML = '<li  class="lista-vazia"> Carregando....</li>'
     try {
         const resposta = await fetch('/api/categorias')
         categorias = await resposta.json()
 
-        if (!resposta.ok) throw new Error(categorias.erro)
+        if (!resposta.ok) throw new Error(categorias.error)
         renderizarLista()
     }
     catch (error) {
-        mensagem.textContent = `Erro ${error.message}`
+        mensagem.textContent = `Erro ${error.menssage}`
     }
 }
 function renderizarLista() {
@@ -41,7 +48,7 @@ function criarItemVisualizacao(categoria) {
 
     const info = document.createElement('span')
     info.className = 'categoria-info'
-    info.innerHTML = `<span class="categoria-id">#${categoria.id_categoria}</span> ${categoria.descricao}`
+    info.innerHTML = `<span class="categoria-id">#${categoria.descricao}</span> ${categoria.descricao}`
 
     const btnEditar = document.createElement('button')
     btnEditar.textContent = 'Editar'
@@ -87,7 +94,7 @@ async function excluirCategoria(id_excluirCategoria) {
         }
     }
     catch (erro) {
-        mostrarMensagem(`Erro de conexão: ${erro.message}`, 'erro')
+        mostrarMensagem(`Erro de conexão: ${erro.mensagem}`, erro)
     }
     // Não esquecer de envolver todas as funções assincronas em um try-catch
 }
@@ -154,33 +161,10 @@ function criarItemEdicao(categoria) {
     acoes.className = 'categoria-acoes'
     acoes.append(btnSalvar, btnCancelar)
     item.append(input, acoes)
-    requestAnimationFrame(() => input.focus())
+    input.focus()
     return item
 }
 
-
-async function salvarEdicao(categoria, novaDescricao) {
-    try {
-        const resposta = await fetch('api/editarCategorias', {
-            method: 'POST',
-            headers: { 'Content-type': 'application/json' },
-            body: JSON.stringify({ id_categoria: categoria.id_categoria, descricao: novaDescricao })
-        })
-        const dados = await resposta.json()
-
-        if (resposta.ok) {
-            mostrarMensagem(`Categoria "${dados.descricao}" atualizada!`)
-            idEmEdicao = null
-            carregarCategorias()
-        }
-        else {
-            mostrarMensagem(`Erro: ${dados.erro}`, 'erro')
-        }
-    }
-    catch (erro) {
-        mostrarMensagem(`Erro de conexão: ${erro.message}`, 'erro')
-    }
-}
 
 function mostrarMensagem(texto, tipo = 'sucesso') {
     mensagem.textContent = texto
