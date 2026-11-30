@@ -23,24 +23,39 @@ function responderJSON(res, status, dados) {
 function lerCorpo(req) {
     return new Promise((resolve, reject) => {
         let corpo = ''
-        req.on('data', pedaco => corpo += pedaco)
+        req.on('data', pedaco => { corpo += pedaco })
         req.on('end', () => {
             try { resolve(JSON.parse(corpo || '{}')) }
             catch (erro) { reject(erro) }
         })
+        req.on('error', reject)
+    })
+}
+
+function servirArquivo(res, rota) {
+    const caminhoArquivo = path.join(__dirname, rota.arquivo)
+    fs.readFile(caminhoArquivo, (err, conteudo) => {
+        if (err) {
+            res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' })
+            return res.end('Erro ao carregar arquivo')
+        }
+        res.writeHead(200, { 'Content-Type': rota.tipo })
+        res.end(conteudo)
     })
 }
 
 const servidor = http.createServer(async (req, res) => {
+    const urlLimpa = new URL(req.url, `http://${req.headers.host || 'localhost'}`).pathname
+
     // GET /api/categorias -> lista as categorias
-    if (req.url === '/api/categorias' && req.method === 'GET') {
+    if (urlLimpa === '/api/categorias' && req.method === 'GET') {
         const linhas = await executarQueryNeon('SELECT * FROM categorias ORDER BY id_categoria')
         if (linhas === null) return responderJSON(res, 500, { erro: 'Falha ao consultar o banco' })
         return responderJSON(res, 200, linhas)
     }
 
     // POST /api/categorias -> cadastra uma categoria nova
-    if (req.url === '/api/categorias' && req.method === 'POST') {
+    if (urlLimpa === '/api/categorias' && req.method === 'POST') {
         let corpo
         try { corpo = await lerCorpo(req) }
         catch { return responderJSON(res, 400, { erro: 'JSON inválido' }) }
@@ -57,7 +72,7 @@ const servidor = http.createServer(async (req, res) => {
     }
 
     // POST /api/editarCategorias -> altera a descrição de uma categoria existente
-    if (req.url === '/api/editarCategorias' && req.method === 'POST') {
+    if (urlLimpa === '/api/editarCategorias' && req.method === 'POST') {
         let corpo
         try { corpo = await lerCorpo(req) }
         catch { return responderJSON(res, 400, { erro: 'JSON inválido' }) }
@@ -76,38 +91,38 @@ const servidor = http.createServer(async (req, res) => {
         return responderJSON(res, 200, linhas[0])
     }
 
-        // exclui uma categoria quem é a entidade forte categoria ou produto ?
-    if (req.url === '/api/excluirCategorias' && req.method==='POST')
-    {
-        let corpo 
-        try{corpo = await lerCorpo(req)}
-        catch{return responderJSON(res,400,{erro:'ID null'})}
+    // POST /api/excluirCategorias -> exclui uma categoria pelo ID
+    if (urlLimpa === '/api/excluirCategorias' && req.method === 'POST') {
+        let corpo
+        try { corpo = await lerCorpo(req) }
+        catch { return responderJSON(res, 400, { erro: 'JSON inválido' }) }
 
-        const conteudo =(corpo.id_categoria || '') //trim só funciona para strings 
-        if(!conteudo) return responderJSON(res,400,{erro:'Informe o ID'})
+        const id = corpo.id_categoria
+        if (!id) return responderJSON(res, 400, { erro: 'Informe o ID' })
+
         const linhas = await executarQueryNeon(
-            'DELETE FROM categorias WHERE id_categoria = $1 RETURNING *', [conteudo])// nome de variavel errada
-       
+            'DELETE FROM categorias WHERE id_categoria = $1 RETURNING *',
+            [id]
+        )
         if (linhas === null) return responderJSON(res, 500, { erro: 'Falha ao deletar no banco' })
-        return responderJSON(res, 201, linhas[0])
+        if (linhas.length === 0) return responderJSON(res, 404, { erro: 'Categoria não encontrada' })
+        return responderJSON(res, 200, linhas[0])
     }
-    // Arquivos da página
-    const rota = arquivos[req.url]
+
+    // Arquivos estáticos da página
+    const rota = arquivos[urlLimpa]
     if (rota) {
-        res.writeHead(200, { 'Content-Type': rota.tipo })
-        return fs.createReadStream(path.join(__dirname, rota.arquivo)).pipe(res)
+        return servirArquivo(res, rota)
     }
 
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
     res.end('Página não encontrada')
 })
 
-if(require.main ===module)
-{
-servidor.listen(PORTA, () => {
-    console.log(`Loja do Zé rodando em http://localhost:${PORTA}`)
-})
+if (require.main === module) {
+    servidor.listen(PORTA, () => {
+        console.log(`Loja do Zé rodando em http://localhost:${PORTA}`)
+    })
 }
 
-module.exports = (req,res) => servidor.emit('request', req,res)
-
+module.exports = (req, res) => servidor.emit('request', req, res)
