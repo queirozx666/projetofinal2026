@@ -22,6 +22,14 @@ function responderJSON(res, status, dados) {
 
 function lerCorpo(req) {
     return new Promise((resolve, reject) => {
+        if (req.body && typeof req.body === 'object') {
+            return resolve(req.body)
+        }
+        if (typeof req.body === 'string') {
+            try { return resolve(JSON.parse(req.body || '{}')) }
+            catch (erro) { return reject(erro) }
+        }
+
         let corpo = ''
         req.on('data', pedaco => { corpo += pedaco })
         req.on('end', () => {
@@ -44,7 +52,7 @@ function servirArquivo(res, rota) {
     })
 }
 
-const servidor = http.createServer(async (req, res) => {
+async function tratarRequisicao(req, res) {
     const urlLimpa = new URL(req.url, `http://${req.headers.host || 'localhost'}`).pathname
 
     // GET /api/categorias -> lista as categorias
@@ -117,7 +125,9 @@ const servidor = http.createServer(async (req, res) => {
 
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
     res.end('Página não encontrada')
-})
+}
+
+const servidor = http.createServer(tratarRequisicao)
 
 if (require.main === module) {
     servidor.listen(PORTA, () => {
@@ -125,4 +135,4 @@ if (require.main === module) {
     })
 }
 
-module.exports = (req, res) => servidor.emit('request', req, res)
+module.exports = tratarRequisicao
